@@ -71,6 +71,9 @@ class _BulkCreateTaskDialogState extends State<BulkCreateTaskDialog> {
     final palette = GamePalette.of(context);
     return AlertDialog(
       key: AppKeys.bulkCreateTaskDialog,
+      // キーボード表示時（実機で可視域が 340dp まで縮む場合）でも
+      // 入力領域だけがスクロールし、確定ボタン（actions）は常時可視に保つ。
+      scrollable: true,
       title: const Text("一括クエスト登録"),
       content: SizedBox(
         width: double.maxFinite,

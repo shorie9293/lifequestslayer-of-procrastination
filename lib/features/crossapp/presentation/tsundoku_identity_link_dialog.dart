@@ -57,13 +57,17 @@ class _TsundokuIdentityLinkDialogState
   Widget build(BuildContext context) {
     final palette = GamePalette.of(context);
     return AlertDialog(
+      // キーボード表示時（可視域が 340dp まで縮む）でも本文だけをスクロールさせ、
+      // 連携する/キャンセル（actions）は常時可視に保つ。
+      scrollable: true,
       title: Row(
         children: [
           // 信号色は readable() に通す（ダークは素通し＝従来値そのまま、
           // ライトだけ 4.5:1 を満たす濃さへ落とす）。
           Icon(Icons.link, color: palette.readable(Colors.amber)),
           const SizedBox(width: 8),
-          const Text('tsundoku-quest 連携設定'),
+          // 360dp 幅では見出しがタイトル行の幅を超えるため折返し可能にする。
+          const Expanded(child: Text('tsundoku-quest 連携設定')),
         ],
       ),
       content: Column(

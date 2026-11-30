@@ -281,5 +281,64 @@ void main() {
 
       expect(vm.tasks.length, 3);
     });
+
+    testWidgets('キーボード表示時(360x640/dpr3/inset300)でもoverflowせず一括登録ボタンが可視・タップ可能',
+        (tester) async {
+      // 実機の小画面＋キーボード表示を再現する（論理360x640dp、可視域下端340dp）。
+      tester.view.physicalSize = const Size(360 * 3, 640 * 3);
+      tester.view.devicePixelRatio = 3.0;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3);
+      tester.view.padding = FakeViewPadding.zero;
+      addTearDown(tester.view.reset);
+
+      final errors = <FlutterErrorDetails>[];
+      final previousOnError = FlutterError.onError;
+      FlutterError.onError = errors.add;
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<GameViewModel>.value(value: vm),
+            ChangeNotifierProvider<TaskViewModel>.value(value: taskVM),
+            ChangeNotifierProvider<SettingsViewModel>.value(value: settingsVM),
+          ],
+          child: const MaterialApp(home: _DialogLauncher()),
+        ),
+      );
+
+      await tester.tap(find.text('開く'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      FlutterError.onError = previousOnError;
+
+      // (a) RenderFlex overflow 例外が出ないこと
+      final overflows = errors
+          .where((e) => e.exceptionAsString().contains('overflowed'))
+          .toList();
+      expect(overflows, isEmpty,
+          reason: overflows.map((e) => e.exceptionAsString()).join('\n'));
+
+      // (b) 確定ボタンが可視域（640-300=340dp）内にあり、タップ可能であること
+      final submit = find.byKey(AppKeys.bulkCreateTaskSubmit);
+      final rect = tester.getRect(submit);
+      expect(rect.bottom, lessThanOrEqualTo(340.0));
+      expect(rect.top, greaterThanOrEqualTo(0.0));
+      expect(submit.hitTestable(), findsOneWidget);
+
+      tester
+          .widget<TextField>(find.byKey(AppKeys.bulkCreateTaskInput))
+          .controller!
+          .text = 'クエストA';
+      await tester.pump();
+
+      await tester.tap(submit);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      // タップが実際に登録処理へ届いていること
+      expect(vm.tasks.length, 1);
+      expect(vm.tasks.first.title, 'クエストA');
+    });
   });
 }
