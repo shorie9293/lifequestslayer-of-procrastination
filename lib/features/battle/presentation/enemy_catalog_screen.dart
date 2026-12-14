@@ -258,6 +258,7 @@ class _EnemyCatalogScreenState extends State<EnemyCatalogScreen> {
                         ? Image.asset(
                             entry.assetPath,
                             fit: BoxFit.contain,
+                            filterQuality: FilterQuality.none,
                             errorBuilder: (_, __, ___) =>
                                 const Icon(Icons.catching_pokemon, size: 40),
                           )
@@ -271,6 +272,7 @@ class _EnemyCatalogScreenState extends State<EnemyCatalogScreen> {
                               child: Image.asset(
                                 entry.assetPath,
                                 fit: BoxFit.contain,
+                                filterQuality: FilterQuality.none,
                                 errorBuilder: (_, __, ___) => const Icon(
                                   Icons.catching_pokemon,
                                   size: 40,

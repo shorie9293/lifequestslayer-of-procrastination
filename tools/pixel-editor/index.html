@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>八百万ドット絵エディター</title>
+<style>
+  :root{
+    --bg:#0f1116; --panel:#171a22; --panel2:#1e222c; --line:#2a2f3d;
+    --fg:#e6e9f2; --dim:#8b93a8; --accent:#f2b544; --accent2:#5ad1c8;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif;font-size:13px}
+  header{display:flex;align-items:center;gap:12px;padding:10px 14px;
+         border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
+  header h1{font-size:14px;margin:0;letter-spacing:.04em;font-weight:600}
+  header .sp{flex:1}
+  header .st{color:var(--dim);font-size:11px}
+  .wrap{display:flex;gap:14px;padding:14px;align-items:flex-start;flex-wrap:wrap}
+  .col{display:flex;flex-direction:column;gap:12px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
+  .card h2{font-size:11px;margin:0 0 8px;color:var(--dim);letter-spacing:.08em;font-weight:600}
+  #stageBox{position:relative;display:inline-block;line-height:0;border-radius:6px;overflow:hidden;
+            background-image:linear-gradient(45deg,#1a1d25 25%,transparent 25%,transparent 75%,#1a1d25 75%),
+                             linear-gradient(45deg,#1a1d25 25%,#141720 25%,#141720 75%,#1a1d25 75%);
+            background-size:16px 16px;background-position:0 0,8px 8px}
+  canvas{display:block;image-rendering:pixelated;cursor:crosshair;touch-action:none}
+  #refCanvas{position:absolute;left:0;top:0;pointer-events:none;image-rendering:pixelated}
+  .tools{display:flex;flex-wrap:wrap;gap:6px}
+  button{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:8px;
+         padding:6px 9px;font-size:12px;cursor:pointer;font-family:inherit}
+  button:hover{border-color:#3b4255}
+  button.on{background:var(--accent);color:#1b1a12;border-color:var(--accent);font-weight:700}
+  button:disabled{opacity:.35;cursor:default}
+  select,input[type=number],input[type=text]{background:var(--panel2);color:var(--fg);
+         border:1px solid var(--line);border-radius:8px;padding:5px 7px;font-family:inherit;font-size:12px}
+  input[type=range]{width:120px}
+  .row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .swatches{display:grid;grid-template-columns:repeat(8,22px);gap:4px}
+  .sw{width:22px;height:22px;border-radius:5px;border:1px solid #39405a;cursor:pointer}
+  .sw.sel{outline:2px solid var(--accent);outline-offset:1px}
+  #cur{display:flex;align-items:center;gap:8px}
+  #curSw{width:34px;height:34px;border-radius:8px;border:1px solid #39405a}
+  #list{max-height:360px;overflow:auto;display:flex;flex-direction:column;gap:4px;width:210px}
+  .item{display:flex;gap:8px;align-items:center;padding:4px 6px;border-radius:6px;cursor:pointer;
+        border:1px solid transparent}
+  .item:hover{background:var(--panel2)}
+  .item.sel{border-color:var(--accent);background:#242019}
+  .item img{width:28px;height:28px;image-rendering:pixelated;background:#22252f;border-radius:4px}
+  .item span{font-size:11px;line-height:1.2}
+  .previewRow{display:flex;gap:12px;align-items:flex-end}
+  .pv{background:#141720;border:1px solid var(--line);border-radius:6px;padding:4px;line-height:0}
+  .pv.bgdark{background:#1f2335}
+  .pv.bglight{background:#e9e4d8}
+  .pv span{display:block;font-size:9px;color:var(--dim);line-height:1.6;text-align:center}
+  .kv{font-size:11px;color:var(--dim)}
+  .warn{color:var(--accent2)}
+</style>
+</head>
+<body>
+<header>
+  <h1>八百万ドット絵エディター</h1>
+  <span class="st" id="status">32×32</span>
+  <span class="sp"></span>
+  <span class="st" id="targetLabel">新規キャンバス</span>
+</header>
+
+<div class="wrap">
+  <!-- 左: キャンバス -->
+  <div class="col">
+    <div class="card">
+      <div id="stageBox">
+        <canvas id="grid"></canvas>
+        <canvas id="refCanvas"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <h2>寸法・表示</h2>
+      <div class="row">
+        <label>盤面
+          <select id="sizeSel">
+            <option>16</option><option>24</option><option selected>32</option>
+            <option>48</option><option>64</option>
+          </select>
+        </label>
+        <label>拡大 <input id="zoom" type="number" min="2" max="40" value="14" style="width:56px"></label>
+        <button id="btnGrid" class="on">グリッド</button>
+        <button id="btnClear">全消去</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label>出力 <select id="outSize">
+          <option value="128" selected>128px</option>
+          <option value="115">115px</option>
+          <option value="96">96px</option>
+        </select></label>
+        <label>参照の濃さ <input id="refOpacity" type="range" min="0" max="100" value="45"></label>
+        <button id="btnRefClear">参照クリア</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 中: 道具 -->
+  <div class="col">
+    <div class="card">
+      <h2>道具</h2>
+      <div class="tools" id="tools">
+        <button data-tool="pencil" class="on">✏️ 鉛筆</button>
+        <button data-tool="eraser">🧽 消しゴム</button>
+        <button data-tool="fill">🪣 塗りつぶし</button>
+        <button data-tool="line">📏 直線</button>
+        <button data-tool="eyedrop">💧 スポイト</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="btnUndo">↶ 戻す</button>
+        <button id="btnRedo">↷ やり直す</button>
+        <button id="btnMirror">左右対称: OFF</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>色</h2>
+      <div id="cur">
+        <div id="curSw"></div>
+        <input type="color" id="colorPick" value="#d94f3d">
+        <span class="kv" id="hexLabel">#d94f3d</span>
+      </div>
+      <div class="swatches" id="swatches" style="margin-top:8px"></div>
+      <div class="row" style="margin-top:8px">
+        <button id="btnAddSw">この色を追加</button>
+        <button id="btnResetSw">標準に戻す</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>保存・書き出し</h2>
+      <div class="row">
+        <button id="btnSave" disabled>💾 スプライトへ保存</button>
+        <button id="btnDownload">⬇️ PNGをダウンロード</button>
+      </div>
+      <div class="kv" style="margin-top:6px" id="saveInfo">右の一覧から既存スプライトを選ぶと保存先になります</div>
+    </div>
+
+    <div class="card">
+      <h2>プレビュー</h2>
+      <div class="previewRow">
+        <div class="pv bgdark" id="pv1"><canvas></canvas><span>実寸 128</span></div>
+        <div class="pv bglight" id="pv2"><canvas></canvas><span>小 48</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右: 一覧 -->
+  <div class="col">
+    <div class="card">
+      <h2>スプライト一覧</h2>
+      <div class="row">
+        <select id="catSel">
+          <option value="characters">キャラクター</option>
+          <option value="weapons">武器</option>
+        </select>
+        <input type="text" id="filter" placeholder="絞り込み" style="width:96px">
+      </div>
+      <div id="list" style="margin-top:8px"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const state = {
+  W:32, H:32, zoom:14,
+  px: null,            // Uint32Array 0xRRGGBBAA
+  color: 0xd94f3dff,
+  tool: 'pencil',
+  mirror: false,
+  grid: true,
+  undo: [], redo: [],
+  target: null,        // {path, id}
+  drag: null,          // {x,y,last,color,mode}
+  refImg: null,
+};
+const GRID = $('#grid'), REFC = $('#refCanvas');
+const gctx = GRID.getContext('2d');
+const rctx = REFC.getContext('2d');
+
+function newBuf(){ return new Uint32Array(state.W*state.H); }
+function idx(x,y){ return y*state.W + x; }
+function inb(x,y){ return x>=0 && y>=0 && x<state.W && y<state.H; }
+
+function hexToRgba(hex){
+  const v = parseInt(hex.slice(1),16);
+  return ((v>>>16)&255)<<24 | ((v>>>8)&255)<<16 | (v&255)<<8 | 255;
+}
+function rgbaToHex(u){
+  return '#' + [ (u>>>24)&255, (u>>>16)&255, (u>>>8)&255 ]
+    .map(n => n.toString(16).padStart(2,'0')).join('');
+}
+function sameColor(a,b){ return (a|0) === (b|0); }
+
+/* ---------- 描画 ---------- */
+function setPixel(x,y,c){
+  if(!inb(x,y)) return;
+  state.px[idx(x,y)] = c;
+  if(state.mirror){
+    const mx = state.W-1-x;
+    if(mx!==x) state.px[idx(mx,y)] = c;
+  }
+}
+function paint(){
+  GRID.width = state.W*state.zoom;
+  GRID.height = state.H*state.zoom;
+  REFC.width = GRID.width; REFC.height = GRID.height;
+  REFC.style.width = GRID.width+'px'; REFC.style.height = GRID.height+'px';
+  gctx.imageSmoothingEnabled = false;
+  render();
+  drawRef();
+  updatePreview();
+}
+function render(){
+  const z = state.zoom, W = state.W, H = state.H;
+  gctx.clearRect(0,0,GRID.width,GRID.height);
+  for(let y=0;y<H;y++){
+    for(let x=0;x<W;x++){
+      const u = state.px[y*W+x];
+      if(!u) continue;
+      const a = (u & 255)/255;
+      gctx.fillStyle = `rgba(${(u>>>24)&255},${(u>>>16)&255},${(u>>>8)&255},${a})`;
+      gctx.fillRect(x*z, y*z, z, z);
+    }
+  }
+  if(state.grid && z>=6){
+    gctx.strokeStyle = 'rgba(255,255,255,.08)';
+    gctx.lineWidth = 1;
+    for(let x=0;x<=W;x++){ gctx.beginPath(); gctx.moveTo(x*z+.5,0); gctx.lineTo(x*z+.5,H*z); gctx.stroke(); }
+    for(let y=0;y<=H;y++){ gctx.beginPath(); gctx.moveTo(0,y*z+.5); gctx.lineTo(W*z,y*z+.5); gctx.stroke(); }
+  }
+}
+function drawRef(){
+  rctx.clearRect(0,0,REFC.width,REFC.height);
+  if(!state.refImg) return;
+  const op = $('#refOpacity').value/100;
+  rctx.globalAlpha = op;
+  rctx.imageSmoothingEnabled = true;
+  rctx.drawImage(state.refImg,0,0,REFC.width,REFC.height);
+  rctx.globalAlpha = 1;
+}
+
+/* ---------- 履歴 ---------- */
+function pushUndo(){
+  state.undo.push(Uint32Array.from(state.px));
+  if(state.undo.length>80) state.undo.shift();
+  state.redo.length = 0;
+  syncUndoBtns();
+}
+function syncUndoBtns(){
+  $('#btnUndo').disabled = state.undo.length===0;
+  $('#btnRedo').disabled = state.redo.length===0;
+}
+function undo(){
+  if(!state.undo.length) return;
+  state.redo.push(Uint32Array.from(state.px));
+  state.px = state.undo.pop();
+  render(); updatePreview(); syncUndoBtns();
+}
+function redo(){
+  if(!state.redo.length) return;
+  state.undo.push(Uint32Array.from(state.px));
+  state.px = state.redo.pop();
+  render(); updatePreview(); syncUndoBtns();
+}
+
+/* ---------- 座標 ---------- */
+function cellFromEvent(e){
+  const r = GRID.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) / state.zoom);
+  const y = Math.floor((e.clientY - r.top) / state.zoom);
+  return {x, y};
+}
+
+/* ---------- 道具の実装 ---------- */
+function floodFill(x,y,to){
+  const from = state.px[idx(x,y)];
+  if(sameColor(from,to)) return;
+  const stack = [[x,y]];
+  while(stack.length){
+    const [cx,cy] = stack.pop();
+    if(!inb(cx,cy)) continue;
+    if(!sameColor(state.px[idx(cx,cy)], from)) continue;
+    state.px[idx(cx,cy)] = to;
+    stack.push([cx+1,cy],[cx-1,cy],[cx,cy+1],[cx,cy-1]);
+  }
+}
+function bresenham(x0,y0,x1,y1,cb){
+  let dx = Math.abs(x1-x0), sx = x0<x1?1:-1;
+  let dy = -Math.abs(y1-y0), sy = y0<y1?1:-1;
+  let err = dx+dy;
+  for(;;){
+    cb(x0,y0);
+    if(x0===x1 && y0===y1) break;
+    const e2 = 2*err;
+    if(e2>=dy){ err+=dy; x0+=sx; }
+    if(e2<=dx){ err+=dx; y0+=sy; }
+  }
+}
+
+function pointerDown(e){
+  const {x,y} = cellFromEvent(e);
+  if(!inb(x,y)) return;
+  if(state.tool==='eyedrop'){
+    const u = state.px[idx(x,y)];
+    if(u) setColor(rgbaToHex(u));
+    return;
+  }
+  pushUndo();
+  state.drag = {x, y, last:null, color: state.tool==='eraser' ? 0 : state.color};
+  applyTool(x,y);
+  GRID.setPointerCapture?.(e.pointerId);
+}
+function pointerMove(e){
+  if(!state.drag) return;
+  const {x,y} = cellFromEvent(e);
+  if(!inb(x,y)) return;
+  if(state.tool==='line'){
+    // 直線はドラッグ中プレビュー不可のため、開始点から再描画
+    state.px = Uint32Array.from(state.undo[state.undo.length-1]);
+    bresenham(state.drag.x,state.drag.y,x,y,(cx,cy)=>setPixel(cx,cy,state.drag.color));
+    render(); updatePreview();
+  } else if(state.tool==='pencil' || state.tool==='eraser'){
+    if(state.drag.last){
+      bresenham(state.drag.last.x,state.drag.last.y,x,y,(cx,cy)=>setPixel(cx,cy,state.drag.color));
+    } else applyTool(x,y);
+    render(); updatePreview();
+  }
+  state.drag.last = {x,y};
+}
+function pointerUp(){
+  state.drag = null;
+}
+function applyTool(x,y){
+  if(state.tool==='pencil' || state.tool==='eraser'){
+    setPixel(x,y,state.drag.color);
+    render(); updatePreview();
+  } else if(state.tool==='fill'){
+    floodFill(x,y,state.color);
+    render(); updatePreview();
+  }
+}
+
+/* ---------- 色 ---------- */
+const DEFAULT_SW = [
+  '#000000','#1b1d2b','#33384d','#5b6280','#8b93a8','#c8cede','#ffffff',
+  '#2f9e44','#0ca678','#5ad1c8','#1c7ed6','#4263eb','#7048e8','#9c36b5',
+  '#e64980','#d94f3d','#f76707','#f2b544','#ffe066','#f4d1a7',
+  '#a05a2c','#5b3a21','#7a5230','#0b6e4f','#264653','#3d405b',
+  '#8d99ae','#d8c3a5','#e9e4d8','#a3223b','#5f2a3e','#0f5b8a'
+];
+let swatches = JSON.parse(localStorage.getItem('px_swatches')||'null') || DEFAULT_SW.slice();
+
+function renderSwatches(){
+  const box = $('#swatches'); box.innerHTML='';
+  swatches.forEach(c=>{
+    const d = document.createElement('div');
+    d.className = 'sw' + (c.toLowerCase()===rgbaToHex(state.color).toLowerCase()?' sel':'');
+    d.style.background = c;
+    d.title = c;
+    d.onclick = ()=> setColor(c);
+    box.appendChild(d);
+  });
+}
+function setColor(hex){
+  state.color = hexToRgba(hex);
+  $('#curSw').style.background = hex;
+  $('#colorPick').value = hex;
+  $('#hexLabel').textContent = hex;
+  renderSwatches();
+}
+
+/* ---------- プレビュー ---------- */
+function updatePreview(){
+  paintOn($('#pv1').querySelector('canvas'), 128);
+  paintOn($('#pv2').querySelector('canvas'), 48);
+}
+function paintOn(cv, size){
+  cv.width = size; cv.height = size;
+  const c = cv.getContext('2d');
+  c.imageSmoothingEnabled = false;
+  c.clearRect(0,0,size,size);
+  // 論理->実寸 の最近傍
+  const sx = size/state.W, sy = size/state.H;
+  for(let y=0;y<state.H;y++)for(let x=0;x<state.W;x++){
+    const u = state.px[y*state.W+x];
+    if(!u) continue;
+    c.fillStyle = `rgba(${(u>>>24)&255},${(u>>>16)&255},${(u>>>8)&255},${(u&255)/255})`;
+    c.fillRect(Math.floor(x*sx), Math.floor(y*sy), Math.ceil(sx), Math.ceil(sy));
+  }
+  cv.style.imageRendering='pixelated';
+}
+
+/* ---------- PNG化 ---------- */
+function toCanvasAt(target){
+  const cv = document.createElement('canvas');
+  cv.width = target; cv.height = target;
+  const c = cv.getContext('2d');
+  c.imageSmoothingEnabled = false;
+  const sx = target/state.W, sy = target/state.H;
+  for(let y=0;y<state.H;y++)for(let x=0;x<state.W;x++){
+    const u = state.px[y*state.W+x];
+    if(!u) continue;
+    c.fillStyle = `rgba(${(u>>>24)&255},${(u>>>16)&255},${(u>>>8)&255},${(u&255)/255})`;
+    c.fillRect(Math.floor(x*sx), Math.floor(y*sy), Math.ceil(sx), Math.ceil(sy));
+  }
+  return cv;
+}
+function exportPngDataUrl(){
+  const size = parseInt($('#outSize').value,10);
+  return toCanvasAt(size).toDataURL('image/png');
+}
+
+/* ---------- 保存 ---------- */
+async function saveSprite(){
+  if(!state.target){ return; }
+  const png = exportPngDataUrl();
+  const res = await fetch('/api/save', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({path: state.target.path, png, size: parseInt($('#outSize').value,10), id: state.target.id})
+  });
+  const j = await res.json();
+  $('#saveInfo').textContent = j.ok ? ('保存しました: '+j.saved+' ('+j.bytes+' bytes)') : ('失敗: '+j.error);
+  $('#saveInfo').className = j.ok ? 'kv warn' : 'kv';
+  if(j.ok) flashSaved();
+}
+function flashSaved(){ $('#status').textContent = '保存済 ' + new Date().toLocaleTimeString(); }
+
+/* ---------- 一覧 ---------- */
+let MANIFEST = [];
+async function loadManifest(){
+  try{
+    const root = location.pathname.split('/tools/')[0];
+    const res = await fetch(root + '/assets/sprites/manifest.json');
+    MANIFEST = await res.json();
+    renderList();
+  }catch(e){ $('#list').innerHTML = '<span class="kv">manifest読込失敗</span>'; }
+}
+function renderList(){
+  const cat = $('#catSel').value;
+  const q = $('#filter').value.trim().toLowerCase();
+  const box = $('#list'); box.innerHTML='';
+  const root = location.pathname.split('/tools/')[0];
+  MANIFEST.filter(e=>e.category===cat &&
+      (!q || (e.id+' '+e.name_ja+' '+e.name_en).toLowerCase().includes(q)))
+    .forEach(e=>{
+      const rel = `${e.category}/${e.subcategory}/${e.filename}`;
+      const d = document.createElement('div');
+      d.className = 'item' + (state.target && state.target.id===e.id ? ' sel':'');
+      d.innerHTML = `<img src="${root}/assets/sprites/${rel}?t=${Date.now()}">
+        <span><b>${e.name_ja||e.id}</b><br><span class="kv">${e.id}</span></span>`;
+      d.onclick = ()=> openSprite(e);
+      box.appendChild(d);
+    });
+}
+function openSprite(e){
+  const root = location.pathname.split('/tools/')[0];
+  const rel = `assets/sprites/${e.category}/${e.subcategory}/${e.filename}`;
+  state.target = {path: rel, id: e.id};
+  $('#targetLabel').textContent = e.name_ja + ' — ' + rel;
+  $('#btnSave').disabled = false;
+  $('#saveInfo').textContent = '保存先: ' + rel;
+  $('#saveInfo').className = 'kv';
+  // 参照画像として読み込む（下絵）
+  const img = new Image();
+  img.onload = ()=>{ state.refImg = img; drawRef(); };
+  img.src = `${root}/${rel}?t=${Date.now()}`;
+  // 新規キャンバスに戻す（既存画像は下絵として追う）
+  state.px = newBuf(); state.undo.length=0; state.redo.length=0; syncUndoBtns();
+  render(); updatePreview(); renderList();
+}
+
+/* ---------- 初期化・イベント ---------- */
+function init(){
+  state.px = newBuf();
+  renderSwatches(); setColor('#d94f3d');
+  paint(); syncUndoBtns();
+  GRID.addEventListener('pointerdown', pointerDown);
+  GRID.addEventListener('pointermove', pointerMove);
+  GRID.addEventListener('pointerup', pointerUp);
+  GRID.addEventListener('pointercancel', pointerUp);
+
+  $('#tools').addEventListener('click', e=>{
+    const b = e.target.closest('button'); if(!b) return;
+    state.tool = b.dataset.tool;
+    document.querySelectorAll('#tools button').forEach(x=>x.classList.toggle('on', x===b));
+  });
+  $('#btnUndo').onclick = undo;
+  $('#btnRedo').onclick = redo;
+  $('#btnMirror').onclick = ()=>{
+    state.mirror = !state.mirror;
+    $('#btnMirror').textContent = '左右対称: ' + (state.mirror?'ON':'OFF');
+    $('#btnMirror').classList.toggle('on', state.mirror);
+  };
+  $('#btnGrid').onclick = ()=>{
+    state.grid = !state.grid;
+    $('#btnGrid').classList.toggle('on', state.grid);
+    render();
+  };
+  $('#sizeSel').onchange = ()=>{
+    const n = parseInt($('#sizeSel').value,10);
+    const old = state.px; const ow = state.W, oh = state.H;
+    state.W = state.H = n; state.px = newBuf();
+    const o = Math.min(ow, n);
+    for(let y=0;y<o;y++)for(let x=0;x<o;x++) state.px[y*n+x] = old[y*ow+x];
+    state.undo.length=0; state.redo.length=0; syncUndoBtns();
+    paint(); $('#status').textContent = `${n}×${n}`;
+  };
+  $('#zoom').onchange = ()=>{ state.zoom = parseInt($('#zoom').value,10); paint(); };
+  $('#btnClear').onclick = ()=>{ pushUndo(); state.px = newBuf(); render(); updatePreview(); };
+  $('#refOpacity').oninput = drawRef;
+  $('#btnRefClear').onclick = ()=>{ state.refImg = null; drawRef(); };
+  $('#colorPick').oninput = e=> setColor(e.target.value);
+  $('#btnAddSw').onclick = ()=>{
+    const hex = rgbaToHex(state.color);
+    if(!swatches.includes(hex)) swatches.push(hex);
+    localStorage.setItem('px_swatches', JSON.stringify(swatches));
+    renderSwatches();
+  };
+  $('#btnResetSw').onclick = ()=>{
+    swatches = DEFAULT_SW.slice(); localStorage.setItem('px_swatches', JSON.stringify(swatches));
+    renderSwatches();
+  };
+  $('#btnDownload').onclick = ()=>{
+    const a = document.createElement('a');
+    a.href = exportPngDataUrl();
+    a.download = (state.target ? state.target.id : 'sprite') + '.png';
+    a.click();
+  };
+  $('#btnSave').onclick = saveSprite;
+  $('#catSel').onchange = renderList;
+  $('#filter').oninput = renderList;
+  document.addEventListener('keydown', e=>{
+    if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='z'){ e.preventDefault(); e.shiftKey?redo():undo(); }
+    if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='y'){ e.preventDefault(); redo(); }
+    const map = {'1':'pencil','2':'eraser','3':'fill','4':'line','5':'eyedrop'};
+    if(map[e.key] && !e.ctrlKey && !e.metaKey){
+      state.tool = map[e.key];
+      document.querySelectorAll('#tools button').forEach(x=>x.classList.toggle('on', x.dataset.tool===state.tool));
+    }
+  });
+  $('#status').textContent = `${state.W}×${state.H}`;
+  loadManifest();
+}
+init();
+</script>
+</body>
+</html>
