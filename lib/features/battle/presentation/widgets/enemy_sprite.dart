@@ -172,6 +172,7 @@ class _ImageSprite extends StatelessWidget {
         width: 80 * config.scale,
         height: 96 * config.scale,
         fit: BoxFit.contain,
+        filterQuality: FilterQuality.none,
         semanticLabel: '敵の画像',
         errorBuilder: (_, __, ___) =>
             _ProceduralEnemyPainterWidget(config: config),

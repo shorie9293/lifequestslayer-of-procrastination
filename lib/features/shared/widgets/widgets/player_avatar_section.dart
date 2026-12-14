@@ -117,6 +117,7 @@ class _CharacterAvatar extends StatelessWidget {
         width: 56,
         height: 56,
         fit: BoxFit.cover,
+        filterQuality: FilterQuality.none,
         semanticLabel: 'プレイヤーアバター',
         errorBuilder: (_, __, ___) =>
             const Icon(Icons.person, color: Colors.white54, size: 32),
